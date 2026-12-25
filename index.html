@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amukan Raksasa Merah</title>
+<meta name="claude:search" content="Game endless runner 3D bergaya cyberpunk berbahasa Indonesia. Raksasa merah berlari di jembatan layang, pindah jalur, melompat, dan meninju barikade, robot, mobil, serta tembok laser untuk mengisi amarah. Ada efek neon dan musik synth.">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;--latar:#0a0716;--teks:#fff1e8;--merah:#ff2a1f;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--latar);color:var(--teks);font-family:'Russo One',Impact,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;inset:0}
+#atas{position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 12px);font-size:22px;text-shadow:0 0 10px var(--merah)}
+#info{display:flex;justify-content:space-between;margin-bottom:6px}
+#bar{height:14px;border:2px solid var(--merah);border-radius:4px}
+#isi{height:100%;width:0;background:var(--merah);box-shadow:0 0 14px var(--merah)}
+#pesan{position:fixed;inset:28% 16px auto;text-align:center;font-size:32px;line-height:1.5;text-shadow:0 0 18px var(--merah);pointer-events:none}
+#pesan small{display:block;font-size:14px}
+#sentuh{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:none;gap:8px}
+button{flex:1;height:70px;font:15px 'Russo One',sans-serif;color:var(--teks);background:#2a0c14cc;border:2px solid var(--merah);border-radius:12px}
+@media(pointer:coarse){#sentuh{display:flex}}
+</style>
+</head>
+<body>
+<div id="atas"><div id="info"><span id="skor">0</span><span id="nyawa"></span></div><div id="bar"><div id="isi"></div></div></div>
+<div id="pesan"></div>
+<div id="sentuh"><button data-k="ArrowLeft">◀</button><button data-k="Space">Lompat</button><button data-k="KeyX">Smash</button><button data-k="ArrowRight">▶</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+const $=id=>document.getElementById(id), acak=n=>Math.random()*n|0, L=3.2;
+const BIRU=0x22d3ff,ORANYE=0xffa020,MERAH=0xff2a3f;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0716);scene.fog=new THREE.Fog(0x0a0716,40,130);
+const cam=new THREE.PerspectiveCamera(65,1,.1,300);
+scene.add(new THREE.HemisphereLight(0x8899ff,0x221122,.9));
+const dl=new THREE.DirectionalLight(0xffccbb,.6);dl.position.set(3,8,6);scene.add(dl);
+let komposer;
+if(THREE.EffectComposer&&THREE.UnrealBloomPass){komposer=new THREE.EffectComposer(renderer);komposer.addPass(new THREE.RenderPass(scene,cam));komposer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.9,.45,.5))}
+function ukuran(){renderer.setSize(innerWidth,innerHeight);if(komposer)komposer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?82:65;cam.updateProjectionMatrix()}
+addEventListener('resize',ukuran);ukuran();
+
+const kotak=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+function benda(w,h,d,warna,x,y,z,induk,terang){const m=new THREE.Mesh(kotak(w,h,d),terang===false?new THREE.MeshLambertMaterial({color:warna}):new THREE.MeshBasicMaterial({color:warna}));m.position.set(x,y,z);(induk||scene).add(m);return m}
+const grup=(x,y,z,induk=scene)=>{const g=new THREE.Group();g.position.set(x,y,z);induk.add(g);return g};
+
+// Jembatan layang dan kota
+benda(10.4,.4,240,0x17132b,0,-.2,-100,0,false);
+for(const x of[-5.2,5.2]){benda(.2,.5,240,BIRU,x,.2,-100)}
+const gerak=[];
+for(let i=0;i<40;i++)for(const x of[-1.6,1.6])gerak.push({m:benda(.1,.02,2.5,0x6a5acd,x,.02,-i*6),batas:240,laju:1});
+for(let i=0;i<46;i++){const h=12+acak(30),g=grup((i%2?1:-1)*(15+acak(20)),h/2-18,-acak(200));benda(6,h,6,0x0d0a1c,0,0,0,g,false);for(let j=0;j<5;j++)benda(6.1,.15,6.1,j%2?0xb01e90:0x1668a8,0,h/2-j*3-acak(2),0,g);gerak.push({m:g,batas:215,laju:.6})}
+const drone=[0,1,2].map(i=>{const g=grup(0,6+i,-30-i*15);benda(1.2,.25,.6,0x223,0,0,0,g,false);benda(.3,.12,.1,BIRU,0,0,.35,g);for(const x of[-.9,.9])benda(.6,.06,.2,BIRU,x,.15,0,g);return g});
+
+// Raksasa merah dari bentuk dasar
+const raksasa=grup(0,0,0),badan=grup(0,0,0,raksasa);
+const kulit=new THREE.MeshLambertMaterial({color:0xa3121a});
+function otot(w,h,d,x,y,z,induk){const m=benda(w,h,d,0,x,y,z,induk,false);m.material=kulit;return m}
+otot(1.7,1.1,.9,0,2.15,0,badan);otot(1.1,.6,.7,0,1.35,0,badan);otot(.6,.55,.6,0,3,-.1,badan);
+for(const[x,y,h,r]of[[-.4,2.2,.8,.4],[.4,2.1,.7,-.5],[0,2,.9,0],[-.15,2.5,.4,1.2],[.2,1.4,.4,-.9]])benda(.07,h,.03,ORANYE,x,y,.47,badan).rotation.z=r;
+const lengan=[-1,1].map(s=>{const g=grup(s*1.1,2.55,0,badan);otot(.55,.9,.55,0,-.35,0,g);otot(.7,.8,.7,0,-1.15,0,g);benda(.06,.7,.03,ORANYE,0,-.9,.37,g);return g});
+const kaki=[-1,1].map(s=>{const g=grup(s*.42,1.2,0,badan);otot(.55,1.2,.6,0,-.6,0,g);benda(.62,.25,.8,0x1c1c2c,0,-1.1,-.1,g,false);benda(.06,.6,.03,ORANYE,0,-.5,.32,g);return g});
+const aura=new THREE.Mesh(new THREE.SphereGeometry(2,16,12),new THREE.MeshBasicMaterial({color:0xff3010,transparent:true,opacity:.22,depthWrite:false}));aura.position.y=1.8;raksasa.add(aura);
+
+// Audio
+let ac,derau,berikut=0,ketuk=0,bisu=false;
+function nada(f,d,vol,jenis='sawtooth',f2,t){if(!ac||bisu)return;t=t||ac.currentTime;const o=ac.createOscillator(),g=ac.createGain();o.type=jenis;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d)}
+function bising(d,f,vol){if(!ac||bisu)return;const s=ac.createBufferSource(),l=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;s.buffer=derau;l.type='lowpass';l.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(l);l.connect(g);g.connect(ac.destination);s.start(t);s.stop(t+d)}
+function audioMulai(){try{if(ac){ac.resume();return}ac=new(window.AudioContext||window.webkitAudioContext)();derau=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const a=derau.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
+ setInterval(()=>{if(berikut<ac.currentTime)berikut=ac.currentTime;while(berikut<ac.currentTime+.2){if(main){const r=[41,41,49,36.7][(ketuk>>3)%4]*(ketuk%8===6?2:1);nada(r*2,.09,.07,'sawtooth',0,berikut);nada(r*3,.09,.035,'square',0,berikut);if(ketuk%2===0)nada(150,.14,.2,'sine',40,berikut)}ketuk++;berikut+=.1}},50)}catch(e){ac=null}}
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+
+let main=false,jalur,y,vy,jarak,skor,amarah,rage,nyawa,kebal,pukul,jeda,sisa,tahap,infoT,guncang=0,langkah=0,daftar=[],efek=[],rekor=0;
+try{rekor=+localStorage.getItem('raksasa-rekor')||0}catch(e){}
+function buang(o){scene.remove(o);o.traverse(c=>{if(c.geometry){c.geometry.dispose();c.material.dispose()}})}
+function reset(){daftar.forEach(o=>buang(o.g));efek.forEach(o=>buang(o.m));daftar=[];efek=[];jalur=y=vy=jarak=skor=amarah=rage=kebal=pukul=jeda=infoT=0;nyawa=3;sisa=20;tahap=1;raksasa.position.x=0}
+function info(t){$('pesan').textContent=t;infoT=1.8}
+function mulai(){audioMulai();reset();main=true;info('Tahap 1: kabur dari lab')}
+
+function buat(jenis,j,z){
+ const g=grup(j*L,0,z);
+ if(jenis==='listrik'){benda(2.6,.06,1.6,0x1d4ed8,0,.04,0,g);for(let i=-2;i<3;i++)benda(.12,.3,.12,0x9be8ff,i*.5,.2,i%2*.4,g)}
+ if(jenis==='barikade'){benda(2.6,1.3,.7,0x8b8f9c,0,.65,0,g,false);benda(2.62,.18,.72,ORANYE,0,1,0,g)}
+ if(jenis==='robot'){benda(.8,.8,.6,0x59647a,0,.8,0,g,false);benda(.5,.4,.5,0x59647a,0,1.45,0,g,false);benda(.36,.1,.05,BIRU,0,1.48,.27,g);benda(.6,.4,.4,0x333a4a,0,.2,0,g,false)}
+ if(jenis==='mobil'){benda(2.4,.8,2.4,0x4b2a8a,0,.65,0,g,false);benda(1.8,.55,1.3,0x1a1a30,0,1.3,0,g,false);benda(2.2,.15,.05,MERAH,0,.75,1.23,g)}
+ if(jenis==='laser')for(const h of[.4,1.1,1.8])benda(2.9,.12,.12,MERAH,0,h,0,g);
+ if(jenis==='heli'){const h=grup(0,7,0,g);benda(1.6,1,2.6,0x2a3045,0,0,0,h,false);benda(5,.06,.3,BIRU,0,.7,0,h);const c=new THREE.Mesh(new THREE.ConeGeometry(1.5,6.5,16,1,true),new THREE.MeshBasicMaterial({color:0xfff2a8,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));c.position.y=3.5;g.add(c)}
+ daftar.push({g,jenis,j});
+}
+function baris(z){
+ const jalurAcak=[-1,0,1].sort(()=>Math.random()-.5);
+ const pilihan=tahap===1?['listrik']:tahap===2?['listrik','barikade','barikade','robot','robot','mobil']:['listrik','barikade','robot','mobil','laser','laser','heli'];
+ const n=tahap===1?1+(Math.random()<.3):2; // satu jalur selalu kosong
+ for(let i=0;i<n;i++)buat(pilihan[acak(pilihan.length)],jalurAcak[i],z);
+}
+function percik(x,h,z,warna){for(let i=0;i<14;i++)efek.push({m:benda(.18,.18,.18,warna,x,h,z),v:new THREE.Vector3(Math.random()*10-5,Math.random()*9,Math.random()*-14),t:.7})}
+function hancur(o){
+ percik(o.g.position.x,1,o.g.position.z,o.jenis==='laser'?MERAH:ORANYE);
+ buang(o.g);o.mati=true;skor+=25;bising(.3,900,.6);guncang=Math.max(guncang,.18);
+ if(rage<=0&&(amarah+=12.5)>=100){amarah=100;rage=6;info('AMARAH!');nada(90,.9,.25,'sawtooth',45);bising(.9,400,.5)}
+}
+function tekan(k){
+ if(!main){if(k==='Space'||k==='Enter'||k==='KeyR')mulai();return}
+ if(k==='KeyM')bisu=!bisu;
+ if(k==='ArrowLeft')jalur=Math.max(-1,jalur-1);
+ if(k==='ArrowRight')jalur=Math.min(1,jalur+1);
+ if((k==='Space'||k==='ArrowUp')&&y===0){vy=15;nada(120,.25,.1,'square',300)}
+ if((k==='KeyX'||k==='ArrowDown')&&jeda<=0){pukul=.25;jeda=.4;bising(.15,2500,.25);percik(raksasa.position.x,y+1.5,-1.5,ORANYE)}
+}
+addEventListener('keydown',e=>{if(/^(Arrow|Space|Enter)/.test(e.code))e.preventDefault();if(!e.repeat)tekan(e.code)});
+document.querySelectorAll('[data-k]').forEach(b=>b.onpointerdown=e=>{e.preventDefault();e.stopPropagation();tekan(b.dataset.k)});
+addEventListener('pointerdown',()=>{if(!main)mulai()});
+
+function tamat(){
+ main=false;const baru=skor>rekor;if(baru){rekor=skor;try{localStorage.setItem('raksasa-rekor',rekor)}catch(e){}}
+ $('pesan').innerHTML=(baru?'Rekor baru!':'Tertangkap!')+'<small>Skor '+skor+' · tertinggi '+rekor+' · jarak '+(jarak|0)+' m<br>Tekan spasi atau ketuk layar untuk ulang</small>';
+}
+function update(dt){
+ for(const e of efek){e.t-=dt;if(!e.diam)e.v.y-=25*dt;e.m.position.addScaledVector(e.v,dt);if(e.t<=0)buang(e.m)}
+ efek=efek.filter(e=>e.t>0);guncang=Math.max(0,guncang-dt);
+ if(!main)return;
+ if(infoT>0&&(infoT-=dt)<=0)$('pesan').textContent='';
+ const t=jarak<300?1:jarak<800?2:3;
+ if(t!==tahap){tahap=t;info(t===2?'Tahap 2: barikade':'Tahap 3: kekacauan total')}
+ const laju=Math.min(32,15+jarak*.012)*(rage>0?1.5:1),maju=laju*dt;
+ jarak+=maju;sisa-=maju;
+ if(sisa<=0){baris(-110);sisa+=laju*(tahap===1?1.2:1)}
+ raksasa.position.x+=(jalur*L-raksasa.position.x)*Math.min(1,dt*14);
+ const diUdara=y>0;vy-=38*dt;y=Math.max(0,y+vy*dt);
+ if(y===0){vy=0;if(diUdara){guncang=.3;bising(.35,250,1);for(let i=0;i<7;i++){const m=benda(.1,.03,1+Math.random()*1.5,ORANYE,raksasa.position.x,.04,0);m.rotation.y=i*.9;m.translateZ(.8);efek.push({m,v:new THREE.Vector3(0,0,laju),diam:true,t:.9})}}}
+ raksasa.position.y=y;
+ pukul-=dt;jeda-=dt;kebal-=dt;
+ if(rage>0){rage-=dt;amarah=Math.max(0,rage/6*100);if(rage<=0){rage=0;amarah=0;kebal=1}}
+ for(const o of daftar){
+  const z0=o.g.position.z;o.g.position.z+=maju;const z=o.g.position.z;
+  const sejalur=Math.abs(raksasa.position.x-o.g.position.x)<1.8;
+  if(!sejalur)continue;
+  const bisaTinju=o.jenis!=='listrik'&&o.jenis!=='heli';
+  if(pukul>0&&bisaTinju&&z>-6&&z<1){hancur(o);continue}
+  const tebal=o.jenis==='mobil'?1.6:1;
+  if(z<-tebal||z0>tebal||o.kena)continue;
+  const lewat=o.jenis==='heli'?false:y>(o.jenis==='listrik'?.3:o.jenis==='laser'?2:1.4);
+  if(lewat)continue;
+  if(rage>0||o.jenis==='robot'){hancur(o);continue}
+  if(kebal<=0){o.kena=true;kebal=1.2;guncang=.4;bising(.5,600,.8);if(--nyawa<=0){tamat();return}}
+ }
+ daftar=daftar.filter(o=>{if(o.mati)return false;if(o.g.position.z>12){buang(o.g);return false}return true});
+ for(const g of gerak){g.m.position.z+=maju*g.laju;if(g.m.position.z>12)g.m.position.z-=g.batas}
+ // animasi lari dan langkah berat
+ const sebelum=Math.sin(langkah);langkah+=dt*laju*.6;const s=Math.sin(langkah);
+ if(y===0&&s*sebelum<0)bising(.12,180,.7);
+ kaki[0].rotation.x=y?.7:s*.9;kaki[1].rotation.x=y?-.3:-s*.9;
+ lengan[0].rotation.x=-s*.8;lengan[1].rotation.x=pukul>0?1.7:s*.8;
+ badan.position.y=y?0:Math.abs(s)*.15;badan.rotation.x=-.15;
+}
+reset();
+$('pesan').innerHTML='Amukan Raksasa Merah<small>Kiri/kanan pindah jalur, spasi lompat, X atau panah bawah smash<br>Tekan spasi atau ketuk layar untuk mulai</small>';
+let t0=performance.now(),jam=0;
+(function putar(t){
+ const dt=Math.min(Math.max(t-t0,0)/1000,.033);t0=t;jam+=dt;
+ update(dt);
+ drone.forEach((d,i)=>d.position.x=Math.sin(jam*.7+i*2)*9);
+ aura.visible=rage>0;aura.scale.setScalar(1+Math.sin(jam*20)*.08);
+ kulit.color.set(rage>0?0xff2a10:0xa3121a);kulit.emissive.set(rage>0?0x661000:0);
+ raksasa.visible=!(kebal>0&&main&&(jam*12|0)%2);
+ const g=guncang*(matchMedia('(prefers-reduced-motion:reduce)').matches?0:1);
+ cam.position.set(raksasa.position.x*.5+(Math.random()-.5)*g,6+(Math.random()-.5)*g,9.5);cam.lookAt(raksasa.position.x*.35,1.5,-7);
+ $('skor').textContent=skor;$('nyawa').textContent='♥'.repeat(Math.max(0,nyawa));$('isi').style.width=amarah+'%';
+ komposer?komposer.render():renderer.render(scene,cam);
+ requestAnimationFrame(putar);
+})(t0);
+</script>
+</body>
+</html>
